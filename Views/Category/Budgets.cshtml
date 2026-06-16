@@ -1,0 +1,133 @@
+@model IEnumerable<net_project.Models.Category>
+@{
+    ViewData["Title"] = "Budget Planning";
+    var budgets = ViewBag.Budgets as Dictionary<int, net_project.Models.Budget> ?? new Dictionary<int, net_project.Models.Budget>();
+}
+
+<!-- Page Header -->
+<div class="page-header">
+    <div class="page-title">
+        <a asp-action="Index" class="text-decoration-none text-muted small d-inline-block mb-2"><i class="fa-solid fa-arrow-left me-1"></i> Back to Categories</a>
+        <h1>Budget Planning</h1>
+        <p>Set specific category budget limits for <strong>@ViewBag.MonthLabel</strong></p>
+    </div>
+    
+    <!-- Month/Year Filter Form -->
+    <form method="get" asp-action="Budgets" class="d-flex align-items-center gap-2">
+        <select name="month" class="form-select form-control-premium" style="width: 140px;">
+            @for (int m = 1; m <= 12; m++)
+            {
+                if (m == ViewBag.SelectedMonth)
+                {
+                    <option value="@m" selected>@System.Globalization.DateTimeFormatInfo.CurrentInfo.GetMonthName(m)</option>
+                }
+                else
+                {
+                    <option value="@m">@System.Globalization.DateTimeFormatInfo.CurrentInfo.GetMonthName(m)</option>
+                }
+            }
+        </select>
+        
+        <select name="year" class="form-select form-control-premium" style="width: 100px;">
+            @for (int y = DateTime.Now.Year - 3; y <= DateTime.Now.Year + 1; y++)
+            {
+                if (y == ViewBag.SelectedYear)
+                {
+                    <option value="@y" selected>@y</option>
+                }
+                else
+                {
+                    <option value="@y">@y</option>
+                }
+            }
+        </select>
+        
+        <button type="submit" class="btn btn-premium">
+            <i class="fa-solid fa-arrows-rotate"></i> Change Month
+        </button>
+    </form>
+</div>
+
+<!-- Budgets Configuration Workspace -->
+<div class="card-glass p-4">
+    <div class="table-responsive">
+        <table class="table table-premium align-middle">
+            <thead>
+                <tr>
+                    <th>Category</th>
+                    <th style="width: 150px;">Default Limit</th>
+                    <th>Active Monthly Budget Limit & Notes</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var item in Model)
+                {
+                    net_project.Models.Budget? budget = null;
+                    budgets.TryGetValue(item.CategoryId, out budget);
+
+                    <tr>
+                        <!-- Category Identity -->
+                        <td>
+                            <span class="text-white fw-500">
+                                <i class="fa-solid @item.Icon me-2" style="color: @item.Color;"></i>
+                                @item.Name
+                            </span>
+                        </td>
+                        
+                        <!-- Default Limit -->
+                        <td class="text-secondary">
+                            @item.BudgetLimit.ToString("C")
+                        </td>
+
+                        <!-- Inline Budget Setting Form -->
+                        <td>
+                            <form asp-action="SetBudget" method="post" class="row g-2 align-items-center m-0">
+                                <input type="hidden" name="categoryId" value="@item.CategoryId" />
+                                <input type="hidden" name="year" value="@ViewBag.SelectedYear" />
+                                <input type="hidden" name="month" value="@ViewBag.SelectedMonth" />
+                                
+                                <!-- Budget Limit Input -->
+                                <div class="col-auto">
+                                    <div class="input-group input-group-sm">
+                                        <span class="input-group-text bg-transparent text-secondary border-end-0" style="border: 1px solid var(--border-color); border-radius: 8px 0 0 8px;">$</span>
+                                        <input type="number" step="0.01" name="limit" value="@(budget != null ? budget.MonthlyLimit.ToString("F2") : "")" class="form-control form-control-premium border-start-0" placeholder="Inherit (@item.BudgetLimit.ToString("F0"))" style="width: 130px; border-radius: 0 8px 8px 0; height: 34px; font-size: 0.85rem;" />
+                                    </div>
+                                </div>
+                                
+                                <!-- Budget Notes Input -->
+                                <div class="col-sm-5">
+                                    <input type="text" name="notes" value="@(budget?.Notes)" class="form-control form-control-premium py-1 px-2" placeholder="e.g. Budget adjustment for holiday food..." style="height: 34px; font-size: 0.85rem; border-radius: 8px;" />
+                                </div>
+
+                                <!-- Save Button -->
+                                <div class="col-auto">
+                                    <button type="submit" class="btn btn-sm btn-premium py-1 px-3" style="height: 34px; border-radius: 8px; font-size: 0.85rem;">
+                                        <i class="fa-solid fa-check me-1"></i> Apply
+                                    </button>
+                                </div>
+
+                                <!-- Clear indicator -->
+                                @if (budget != null)
+                                {
+                                    <div class="col-auto">
+                                        <span class="badge bg-success bg-opacity-25 text-success border border-success-subtle px-2 py-1" style="font-size: 0.75rem;">
+                                            <i class="fa-solid fa-circle-check me-1"></i> Active
+                                        </span>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <div class="col-auto">
+                                        <span class="badge bg-secondary bg-opacity-10 text-muted border border-secondary-subtle px-2 py-1" style="font-size: 0.75rem;">
+                                            Inheriting Default
+                                        </span>
+                                    </div>
+                                }
+                            </form>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

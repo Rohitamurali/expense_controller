@@ -1,0 +1,386 @@
+@model net_project.Models.ViewModels.DashboardViewModel
+@{
+    ViewData["Title"] = "Dashboard";
+}
+
+<!-- Page Header -->
+<div class="page-header">
+    <div class="page-title">
+        <h1>Dashboard</h1>
+        <p>Real-time spending insights and budget metrics for <strong>@Model.CurrentMonthName</strong></p>
+    </div>
+    
+    <!-- Month/Year Filter Form -->
+    <form method="get" asp-controller="Home" asp-action="Index" class="d-flex align-items-center gap-2">
+        <select name="month" class="form-select form-control-premium" style="width: 140px;">
+            @for (int m = 1; m <= 12; m++)
+            {
+                if (m == ViewBag.CurrentMonth)
+                {
+                    <option value="@m" selected>@System.Globalization.DateTimeFormatInfo.CurrentInfo.GetMonthName(m)</option>
+                }
+                else
+                {
+                    <option value="@m">@System.Globalization.DateTimeFormatInfo.CurrentInfo.GetMonthName(m)</option>
+                }
+            }
+        </select>
+        
+        <select name="year" class="form-select form-control-premium" style="width: 100px;">
+            @for (int y = DateTime.Now.Year - 3; y <= DateTime.Now.Year + 1; y++)
+            {
+                if (y == ViewBag.CurrentYear)
+                {
+                    <option value="@y" selected>@y</option>
+                }
+                else
+                {
+                    <option value="@y">@y</option>
+                }
+            }
+        </select>
+        
+        <button type="submit" class="btn btn-premium">
+            <i class="fa-solid fa-filter"></i> Go
+        </button>
+    </form>
+</div>
+
+<!-- KPI Cards Grid -->
+<div class="row g-4 mb-5">
+    <!-- Total Spent Card -->
+    <div class="col-md-3">
+        <div class="card-glass metric-card">
+            <div class="metric-icon spent">
+                <i class="fa-solid fa-arrow-trend-up"></i>
+            </div>
+            <div class="metric-info">
+                <h3>Total Spent</h3>
+                <p class="value text-white">@Model.TotalSpent.ToString("C")</p>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Active Budget Card -->
+    <div class="col-md-3">
+        <div class="card-glass metric-card">
+            <div class="metric-icon budget">
+                <i class="fa-solid fa-bullseye"></i>
+            </div>
+            <div class="metric-info">
+                <h3>Monthly Budget</h3>
+                <p class="value text-white">@Model.TotalBudget.ToString("C")</p>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Remaining Budget Card -->
+    <div class="col-md-3">
+        <div class="card-glass metric-card">
+            @{
+                string remClass = Model.RemainingBudget >= 0 ? "text-success" : "text-danger";
+            }
+            <div class="metric-icon remaining">
+                <i class="fa-solid fa-scale-balanced"></i>
+            </div>
+            <div class="metric-info">
+                <h3>Remaining</h3>
+                <p class="value @remClass">@Model.RemainingBudget.ToString("C")</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Budget Usage Progress Card -->
+    <div class="col-md-3">
+        <div class="card-glass metric-card">
+            <div class="metric-icon count">
+                <i class="fa-solid fa-percentage"></i>
+            </div>
+            <div class="metric-info w-100">
+                <h3>Budget Used</h3>
+                <p class="value text-white mb-2">@Model.BudgetUsagePercentage.ToString("F1")%</p>
+                <div class="progress progress-premium">
+                    @{
+                        string barClass = Model.BudgetUsagePercentage > 100 ? "bg-danger" : (Model.BudgetUsagePercentage >= 80 ? "bg-warning" : "bg-success");
+                    }
+                    <div class="progress-bar @barClass" role="progressbar" style="width: @(Model.BudgetUsagePercentage > 100 ? 100 : Model.BudgetUsagePercentage)%" aria-valuenow="@Model.BudgetUsagePercentage" aria-valuemin="0" aria-valuemax="100"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Charts Row -->
+<div class="row g-4 mb-5">
+    <!-- Daily Spending Trend Line Chart -->
+    <div class="col-lg-8">
+        <div class="card-glass p-4 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <h2 class="h5 m-0 text-white"><i class="fa-solid fa-chart-line me-2 text-primary"></i>Spending Trend</h2>
+                <span class="badge category-badge text-muted">Daily breakdown</span>
+            </div>
+            <div style="position: relative; height: 300px;">
+                @if (Model.MonthlyTrends.Count == 0)
+                {
+                    <div class="h-100 d-flex align-items-center justify-content-center text-muted">
+                        No expenses logged for this month.
+                    </div>
+                }
+                else
+                {
+                    <canvas id="trendChart"></canvas>
+                }
+            </div>
+        </div>
+    </div>
+
+    <!-- Category Distribution Doughnut Chart -->
+    <div class="col-lg-4">
+        <div class="card-glass p-4 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <h2 class="h5 m-0 text-white"><i class="fa-solid fa-chart-pie me-2 text-primary"></i>By Category</h2>
+                <span class="badge category-badge text-muted">Total share</span>
+            </div>
+            <div style="position: relative; height: 300px;">
+                @if (Model.CategoryBreakdown.Count == 0)
+                {
+                    <div class="h-100 d-flex align-items-center justify-content-center text-muted">
+                        No category breakdown available.
+                    </div>
+                }
+                else
+                {
+                    <canvas id="categoryChart"></canvas>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Lower Grid: Budget Alerts & Recent Transactions -->
+<div class="row g-4">
+    <!-- Budget Planning Insights (SQL Stored Procedure execution) -->
+    <div class="col-lg-5">
+        <div class="card-glass p-4 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <h2 class="h5 m-0 text-white"><i class="fa-solid fa-circle-exclamation me-2 text-warning"></i>Budget Tracker</h2>
+                <a class="btn btn-sm btn-secondary-premium py-1 px-3 text-decoration-none" asp-controller="Category" asp-action="Budgets">
+                    Manage Budgets
+                </a>
+            </div>
+            
+            <div class="d-flex flex-column gap-3">
+                @if (Model.BudgetInsights.Count == 0)
+                {
+                    <p class="text-muted text-center py-4">No categories configured. Set up category budgets first.</p>
+                }
+                else
+                {
+                    foreach (var insight in Model.BudgetInsights)
+                    {
+                        <div>
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <span class="text-white">
+                                    <i class="fa-solid @insight.CategoryIcon me-2" style="color: @insight.CategoryColor;"></i>
+                                    @insight.CategoryName
+                                </span>
+                                <span class="text-secondary small">
+                                    <strong>@insight.TotalSpent.ToString("C")</strong> of @insight.BudgetLimit.ToString("C")
+                                </span>
+                            </div>
+                            <div class="progress progress-premium mb-1">
+                                @{
+                                    string alertClass = "bg-success";
+                                    if (insight.BudgetStatus.Contains("Exceeded")) alertClass = "bg-danger";
+                                    else if (insight.BudgetStatus.Contains("Warning")) alertClass = "bg-warning";
+                                }
+                                <div class="progress-bar @alertClass" role="progressbar" style="width: @(insight.PercentageUsed > 100 ? 100 : insight.PercentageUsed)%" aria-valuenow="@insight.PercentageUsed" aria-valuemin="0" aria-valuemax="100"></div>
+                            </div>
+                            <div class="d-flex justify-content-between align-items-center">
+                                @if (insight.PercentageUsed > 100)
+                                {
+                                    <span class="text-danger small"><i class="fa-solid fa-triangle-exclamation me-1"></i>Over budget by @(Math.Abs(insight.RemainingBudget).ToString("C"))</span>
+                                }
+                                else if (insight.PercentageUsed >= 80)
+                                {
+                                    <span class="text-warning small"><i class="fa-solid fa-triangle-exclamation me-1"></i>Approaching limit</span>
+                                }
+                                else
+                                {
+                                    <span class="text-success small"><i class="fa-solid fa-circle-check me-1"></i>Within budget</span>
+                                }
+                                <span class="text-muted small" style="font-size: 0.75rem;">@insight.PercentageUsed.ToString("F0")% used</span>
+                            </div>
+                        </div>
+                    }
+                }
+            </div>
+        </div>
+    </div>
+
+    <!-- Recent Transactions -->
+    <div class="col-lg-7">
+        <div class="card-glass p-4 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <h2 class="h5 m-0 text-white"><i class="fa-solid fa-receipt me-2 text-success"></i>Recent Transactions</h2>
+                <a class="btn btn-sm btn-secondary-premium py-1 px-3 text-decoration-none" asp-controller="Expense" asp-action="Create">
+                    <i class="fa-solid fa-plus me-1"></i> Add New
+                </a>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table table-premium">
+                    <thead>
+                        <tr>
+                            <th>Description</th>
+                            <th>Category</th>
+                            <th>Date</th>
+                            <th class="text-end">Amount</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (Model.RecentExpenses.Count == 0)
+                        {
+                            <tr>
+                                <td colspan="4" class="text-center text-muted py-4">No recent transactions recorded.</td>
+                            </tr>
+                        }
+                        else
+                        {
+                            foreach (var expense in Model.RecentExpenses)
+                            {
+                                <tr>
+                                    <td>
+                                        <div class="text-white fw-500">@expense.Title</div>
+                                        <div class="text-muted small" style="font-size: 0.75rem;">@expense.Notes</div>
+                                    </td>
+                                    <td>
+                                        <span class="category-badge text-white" style="background: rgba(255,255,255,0.03);">
+                                            <span class="category-dot" style="background-color: @(expense.Category?.Color ?? "#6c757d");"></span>
+                                            @expense.Category?.Name
+                                        </span>
+                                    </td>
+                                    <td class="text-secondary small">@expense.Date.ToString("MMM dd, yyyy")</td>
+                                    <td class="text-end text-white fw-600">@expense.Amount.ToString("C")</td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script>
+        $(document).ready(function () {
+            // Check if charts are element-bound and instantiate
+            
+            // 1. Line Chart Setup (Daily Trends)
+            if ($('#trendChart').length > 0) {
+                const trendsLabels = @Html.Raw(Json.Serialize(Model.MonthlyTrends.Select(x => x.DateLabel)));
+                const trendsData = @Html.Raw(Json.Serialize(Model.MonthlyTrends.Select(x => x.Amount)));
+
+                const ctxTrend = document.getElementById('trendChart').getContext('2d');
+                new Chart(ctxTrend, {
+                    type: 'line',
+                    data: {
+                        labels: trendsLabels,
+                        datasets: [{
+                            label: 'Spending',
+                            data: trendsData,
+                            borderColor: '#6366f1',
+                            backgroundColor: 'rgba(99, 102, 241, 0.15)',
+                            borderWidth: 3,
+                            fill: true,
+                            tension: 0.4,
+                            pointBackgroundColor: '#6366f1',
+                            pointBorderColor: 'rgba(255,255,255,0.8)',
+                            pointRadius: 4,
+                            pointHoverRadius: 6
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: {
+                                padding: 12,
+                                cornerRadius: 8,
+                                callbacks: {
+                                    label: function(context) {
+                                        return ' Spent: $' + context.raw.toFixed(2);
+                                    }
+                                }
+                            }
+                        },
+                        scales: {
+                            y: {
+                                grid: { color: 'rgba(255, 255, 255, 0.05)' },
+                                ticks: {
+                                    color: '#94a3b8',
+                                    callback: function(value) { return '$' + value; }
+                                }
+                            },
+                            x: {
+                                grid: { display: false },
+                                ticks: { color: '#94a3b8' }
+                            }
+                        }
+                    }
+                });
+            }
+
+            // 2. Doughnut Chart Setup (Category Breakdown)
+            if ($('#categoryChart').length > 0) {
+                const catLabels = @Html.Raw(Json.Serialize(Model.CategoryBreakdown.Select(x => x.CategoryName)));
+                const catData = @Html.Raw(Json.Serialize(Model.CategoryBreakdown.Select(x => x.TotalSpent)));
+                const catColors = @Html.Raw(Json.Serialize(Model.CategoryBreakdown.Select(x => x.Color)));
+
+                const ctxCat = document.getElementById('categoryChart').getContext('2d');
+                new Chart(ctxCat, {
+                    type: 'doughnut',
+                    data: {
+                        labels: catLabels,
+                        datasets: [{
+                            data: catData,
+                            backgroundColor: catColors,
+                            borderWidth: 0,
+                            hoverOffset: 10
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: {
+                                position: 'right',
+                                labels: {
+                                    color: '#94a3b8',
+                                    font: { family: 'Outfit', size: 12 },
+                                    padding: 15
+                                }
+                            },
+                            tooltip: {
+                                padding: 12,
+                                cornerRadius: 8,
+                                callbacks: {
+                                    label: function(context) {
+                                        let total = context.dataset.data.reduce((a, b) => a + b, 0);
+                                        let val = context.raw;
+                                        let pct = ((val / total) * 100).toFixed(1);
+                                        return ' ' + context.label + ': $' + val.toFixed(2) + ' (' + pct + '%)';
+                                    }
+                                }
+                            }
+                        },
+                        cutout: '65%'
+                    }
+                });
+            }
+        });
+    </script>
+}
